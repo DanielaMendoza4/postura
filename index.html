@@ -24,6 +24,7 @@
       --verde: #1fae6a;
       --rojo: #e5484d;
       --ambar: #f5a524;
+      --naranja: #ff8a3d;
       --acento: var(--primario);
 
       /* Medidas relativas */
@@ -53,6 +54,7 @@
 
     body[data-estado="correcta"] { --acento: var(--verde); }
     body[data-estado="mala"]     { --acento: var(--rojo); }
+    body[data-estado="aviso"]    { --acento: var(--naranja); }
     body[data-estado="ausente"]  { --acento: var(--ambar); }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -151,6 +153,22 @@
     #aviso { margin: 0; font-size: 0.95rem; color: var(--tinta-suave); }
     #aviso[data-tipo="error"] { color: var(--rojo); font-weight: 700; }
 
+    .interruptor { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; cursor: pointer; }
+    .interruptor input { width: 1.2rem; height: 1.2rem; accent-color: var(--primario); cursor: pointer; }
+    .interruptor input:focus-visible { outline: 0.2rem solid var(--enfoque); outline-offset: 0.15rem; }
+
+    /* Cuenta regresiva antes de la alerta roja */
+    .cuenta {
+      width: min(100%, 16rem);
+      height: 0.5rem;
+      border-radius: 999px;
+      background: var(--pista);
+      overflow: hidden;
+      visibility: hidden;
+    }
+    .cuenta > span { display: block; height: 100%; width: calc(var(--valor, 0) * 1%); background: var(--acento); border-radius: inherit; }
+    body[data-estado="aviso"] .cuenta { visibility: visible; }
+
     /* Estado principal */
     .estado {
       display: grid;
@@ -229,6 +247,7 @@
       </div>
       <div class="controles">
         <button id="btn-iniciar" type="button">Iniciar monitoreo</button>
+        <label class="interruptor"><input type="checkbox" id="chk-voz" checked> Alerta de voz</label>
         <p id="aviso" role="status" aria-live="polite"></p>
       </div>
     </section>
@@ -238,6 +257,7 @@
         <span id="estado-icono" aria-hidden="true">🪑</span>
         <h2 id="estado-titulo">Listo para empezar</h2>
         <p id="estado-texto">Pulsa el botón y siéntate frente a la cámara.</p>
+        <div class="cuenta" aria-hidden="true"><span></span></div>
       </div>
 
       <div class="datos">
@@ -265,6 +285,16 @@
 
     // Confianza mínima para anunciar una postura (0 a 1)
     const UMBRAL = 0.8;
+    // La alerta roja solo salta si la mala postura dura estos segundos seguidos
+    const MALA_SEGUNDOS = 3;
+    // Tolerancia: una lectura distinta más corta que esto no corta la cuenta
+    const GRACIA_SEGUNDOS = 0.6;
+    // Mientras siga la mala postura, la voz se repite cada tantos segundos
+    const REPETIR_VOZ_SEGUNDOS = 10;
+    const MENSAJE_VOZ = "Corrige tu postura";
+    const IDIOMA_VOZ = "es-ES";
+    // Plan B si el navegador no tiene voz: un archivo de audio junto a index.html
+    const ARCHIVO_AUDIO = "alerta.mp3";
     // Tamaño máximo interno de la cámara (se escala con CSS a cualquier pantalla)
     const TAM_MAX = 400;
     const CONFIANZA_ESQUELETO = 0.5;
@@ -273,6 +303,7 @@
       espera:   { icono: "🪑", titulo: "Listo para empezar", texto: "Pulsa el botón y siéntate frente a la cámara." },
       correcta: { icono: "😊", titulo: "¡Postura correcta!", texto: "Sigue así, tu espalda te lo agradece." },
       mala:     { icono: "😬", titulo: "Endereza la espalda", texto: "Lleva los hombros hacia atrás y levanta la mirada." },
+      aviso:    { icono: "🤨", titulo: "Cuidado con tu postura", texto: "" },
       ausente:  { icono: "👀", titulo: "Buscándote…", texto: "Colócate frente a la cámara y quédate visible." },
     };
 
@@ -287,11 +318,14 @@
       metricas: document.getElementById("metricas"),
       contador: document.getElementById("contadorAlertas"),
       tiempo: document.getElementById("tiempoBien"),
+      voz: document.getElementById("chk-voz"),
+      cuenta: document.querySelector(".cuenta"),
     };
 
     let model, webcam, ctx, maxPredictions, filas = [];
     let activo = false, idFrame = 0;
-    let alertas = 0, enMalaPostura = false;
+    let alertas = 0, alertaActiva = false;
+    let inicioMala = null, ultimaMala = 0, ultimaVoz = 0, textoAviso = "";
     let segundosBien = 0, ultimoInstante = 0;
 
     function mostrarAviso(texto, tipo = "info") {
@@ -306,12 +340,36 @@
       el.icono.textContent = e.icono;
       el.titulo.textContent = e.titulo;
       el.texto.textContent = e.texto;
+      textoAviso = "";
     }
 
     function formatoTiempo(segundos) {
       const m = Math.floor(segundos / 60);
       const s = Math.floor(segundos % 60);
       return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+
+    function reproducirAudio() {
+      new Audio(ARCHIVO_AUDIO).play().catch(() => {});
+    }
+
+    function hablar(texto) {
+      if (!el.voz.checked) return;
+      if (!("speechSynthesis" in window)) { reproducirAudio(); return; }
+      window.speechSynthesis.cancel();
+      const mensaje = new SpeechSynthesisUtterance(texto);
+      mensaje.lang = IDIOMA_VOZ;
+      const voz = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith("es"));
+      if (voz) mensaje.voice = voz;
+      window.speechSynthesis.speak(mensaje);
+    }
+
+    function reiniciarAlerta() {
+      inicioMala = null;
+      alertaActiva = false;
+      textoAviso = "";
+      el.cuenta.style.setProperty("--valor", "0");
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     }
 
     async function cargarModelo() {
@@ -386,6 +444,7 @@
 
         activo = true;
         ultimoInstante = performance.now();
+        reiniciarAlerta();
         el.boton.textContent = "Detener monitoreo";
         el.boton.disabled = false;
         mostrarAviso("Monitoreo activo");
@@ -408,7 +467,7 @@
       el.visor.dataset.activo = "false";
       el.boton.textContent = "Iniciar monitoreo";
       mostrarAviso("");
-      enMalaPostura = false;
+      reiniciarAlerta();
       fijarEstado("espera");
     }
 
@@ -441,21 +500,45 @@
       const delta = (ahora - ultimoInstante) / 1000;
       ultimoInstante = ahora;
 
-      if (seguro && nombre.includes("mala")) {
-        fijarEstado("mala");
-        if (!enMalaPostura) {
-          alertas++;
-          el.contador.textContent = String(alertas);
-          enMalaPostura = true;
+      // Cronómetro de mala postura continua (con una pequeña tolerancia a parpadeos)
+      const esMala = seguro && nombre.includes("mala");
+      if (esMala) {
+        ultimaMala = ahora;
+        if (inicioMala === null) inicioMala = ahora;
+      } else if (inicioMala !== null && ahora - ultimaMala > GRACIA_SEGUNDOS * 1000) {
+        reiniciarAlerta();
+      }
+
+      if (inicioMala !== null) {
+        const segundosMala = (ahora - inicioMala) / 1000;
+        if (segundosMala >= MALA_SEGUNDOS) {
+          // Mala postura sostenida: alerta roja y voz
+          fijarEstado("mala");
+          el.cuenta.style.setProperty("--valor", "100");
+          if (!alertaActiva) {
+            alertaActiva = true;
+            alertas++;
+            el.contador.textContent = String(alertas);
+            hablar(MENSAJE_VOZ);
+            ultimaVoz = ahora;
+          } else if ((ahora - ultimaVoz) / 1000 >= REPETIR_VOZ_SEGUNDOS) {
+            hablar(MENSAJE_VOZ);
+            ultimaVoz = ahora;
+          }
+        } else {
+          // Cuenta regresiva: todavía puede ser un movimiento pasajero
+          fijarEstado("aviso");
+          const restante = Math.ceil(MALA_SEGUNDOS - segundosMala);
+          const texto = `Si sigues así, te avisaremos en ${restante} s.`;
+          if (texto !== textoAviso) { textoAviso = texto; el.texto.textContent = texto; }
+          el.cuenta.style.setProperty("--valor", ((segundosMala / MALA_SEGUNDOS) * 100).toFixed(1));
         }
       } else if (seguro && nombre.includes("correcta")) {
         fijarEstado("correcta");
-        enMalaPostura = false;
         segundosBien += delta;
         el.tiempo.textContent = formatoTiempo(segundosBien);
       } else {
         fijarEstado("ausente");
-        enMalaPostura = false;
       }
 
       dibujarEsqueleto(pose);
@@ -470,8 +553,12 @@
       }
     }
 
+    el.voz.addEventListener("change", () => {
+      if (el.voz.checked) hablar("Alerta de voz activada");
+      else if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    });
+
     el.boton.addEventListener("click", () => (activo ? detener() : iniciar()));
   </script>
 </body>
 </html>
-cd C:\
