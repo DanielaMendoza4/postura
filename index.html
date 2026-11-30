@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor de ergonomía · SENATI</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      /* Paleta */
+      --fondo: #e6f6f0;
+      --fondo-brillo: #ffffff;
+      --superficie: #ffffff;
+      --tinta: #0d3a3c;
+      --tinta-suave: #4f7476;
+      --borde: #cfe8df;
+      --primario: #0e8a8c;
+      --primario-hover: #0a6e70;
+      --pista: #e3f2ec;
+      --enfoque: #ffb020;
+
+      /* Estados */
+      --verde: #1fae6a;
+      --rojo: #e5484d;
+      --ambar: #f5a524;
+      --acento: var(--primario);
+
+      /* Medidas relativas */
+      --espacio-s: clamp(0.5rem, 2vw, 0.8rem);
+      --espacio-m: clamp(1rem, 3vw, 1.6rem);
+      --espacio-l: clamp(1.25rem, 5vw, 3rem);
+      --radio-s: 0.9rem;
+      --radio-l: 1.75rem;
+      --ancho-max: 70rem;
+      --grosor-marco: clamp(0.35rem, 1.2vw, 0.6rem);
+      --transicion: 0.3s ease;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --fondo: #08201f;
+        --fondo-brillo: #0f3c3a;
+        --superficie: #0f2f2e;
+        --tinta: #e9fbf6;
+        --tinta-suave: #9ccac3;
+        --borde: #1c4a47;
+        --primario: #3cc7c9;
+        --primario-hover: #66dadc;
+        --pista: #153c3a;
+      }
+    }
+
+    body[data-estado="correcta"] { --acento: var(--verde); }
+    body[data-estado="mala"]     { --acento: var(--rojo); }
+    body[data-estado="ausente"]  { --acento: var(--ambar); }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      padding: var(--espacio-l) var(--espacio-m);
+      font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+      line-height: 1.5;
+      color: var(--tinta);
+      background:
+        radial-gradient(60rem 30rem at 50% -10%, var(--fondo-brillo), transparent 70%),
+        var(--fondo);
+      display: grid;
+      justify-items: center;
+      align-content: start;
+      gap: var(--espacio-l);
+    }
+
+    /* Portada */
+    header { text-align: center; display: grid; gap: var(--espacio-s); justify-items: center; }
+    header .mascota { font-size: clamp(2.5rem, 10vw, 4rem); line-height: 1; animation: balanceo 3.6s ease-in-out infinite; }
+    @keyframes balanceo { 50% { transform: rotate(-6deg) translateY(-0.3rem); } }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.8rem, 6.5vw, 3.2rem);
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+    }
+    header p {
+      margin: 0;
+      max-width: 38rem;
+      color: var(--tinta-suave);
+      font-size: clamp(1rem, 2.8vw, 1.15rem);
+    }
+
+    /* Escenario */
+    .escenario {
+      width: min(100%, var(--ancho-max));
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+      gap: var(--espacio-m);
+      align-items: start;
+    }
+
+    .tarjeta {
+      background: var(--superficie);
+      border-radius: var(--radio-l);
+      padding: var(--espacio-m);
+      display: grid;
+      gap: var(--espacio-m);
+      border: 1px solid var(--borde);
+      box-shadow: 0 1.2rem 3rem -1.6rem color-mix(in srgb, var(--primario) 55%, transparent);
+    }
+
+    .visor {
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      border-radius: var(--radio-l);
+      border: var(--grosor-marco) solid var(--acento);
+      background: var(--pista);
+      display: grid;
+      place-items: center;
+      text-align: center;
+      overflow: hidden;
+      transition: border-color var(--transicion);
+    }
+    .visor canvas { width: 100%; height: 100%; display: block; }
+    .visor[data-activo="false"] canvas { display: none; }
+    .visor[data-activo="true"] .vacio { display: none; }
+    .visor .vacio { padding: var(--espacio-m); color: var(--tinta-suave); font-size: 1.1rem; }
+    .visor .vacio .grande { display: block; font-size: clamp(2.5rem, 10vw, 4rem); }
+
+    .controles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espacio-s); }
+
+    button {
+      font: inherit;
+      font-weight: 700;
+      font-size: clamp(1rem, 3vw, 1.15rem);
+      padding: 0.8em 1.7em;
+      color: #fff;
+      background: var(--primario);
+      border: 0;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 0.5rem 1.2rem -0.5rem var(--primario);
+      transition: background var(--transicion), transform var(--transicion);
+    }
+    button:hover { background: var(--primario-hover); transform: translateY(-0.1rem); }
+    button:active { transform: translateY(0); }
+    button:focus-visible { outline: 0.25rem solid var(--enfoque); outline-offset: 0.2rem; }
+    button:disabled { opacity: 0.6; cursor: progress; transform: none; }
+
+    #aviso { margin: 0; font-size: 0.95rem; color: var(--tinta-suave); }
+    #aviso[data-tipo="error"] { color: var(--rojo); font-weight: 700; }
+
+    /* Estado principal */
+    .estado {
+      display: grid;
+      justify-items: center;
+      text-align: center;
+      gap: var(--espacio-s);
+      padding: var(--espacio-m);
+      border-radius: var(--radio-l);
+      background: color-mix(in srgb, var(--acento) 14%, var(--superficie));
+      border: 0.15rem solid var(--acento);
+      transition: background var(--transicion), border-color var(--transicion);
+    }
+    #estado-icono { font-size: clamp(3rem, 12vw, 4.8rem); line-height: 1; }
+    #estado-titulo { margin: 0; font-size: clamp(1.35rem, 5vw, 2rem); line-height: 1.15; }
+    #estado-texto { margin: 0; color: var(--tinta-suave); }
+
+    body[data-estado="mala"] .estado { animation: latido 1.2s ease-in-out infinite; }
+    @keyframes latido { 50% { transform: scale(1.02); } }
+
+    /* Datos */
+    .datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--espacio-s); }
+    .dato {
+      padding: var(--espacio-s) var(--espacio-m);
+      border-radius: var(--radio-s);
+      border: 1px solid var(--borde);
+      display: grid;
+      gap: 0.1rem;
+    }
+    .dato .cifra { font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .dato .nombre { color: var(--tinta-suave); font-size: 0.9rem; }
+
+    /* Probabilidades */
+    #metricas { display: grid; gap: var(--espacio-s); }
+    .clase {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.35rem var(--espacio-s);
+      align-items: center;
+    }
+    .clase .nombre { font-weight: 700; }
+    .clase .valor { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--tinta-suave); }
+    .pista {
+      grid-column: 1 / -1;
+      height: 0.55rem;
+      border-radius: 999px;
+      background: var(--pista);
+      overflow: hidden;
+    }
+    .pista > span {
+      display: block;
+      height: 100%;
+      width: calc(var(--valor, 0) * 1%);
+      background: var(--primario);
+      border-radius: inherit;
+      transition: width 0.12s linear;
+    }
+    .clase[data-top="true"] .pista > span { background: var(--acento); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body data-estado="espera">
+  <header>
+    <div class="mascota" aria-hidden="true">🧘</div>
+    <h1>Monitor de ergonomía</h1>
+    <p>Siéntate frente a la cámara y recibe avisos amables cuando tu postura necesite un ajuste. Todo ocurre en tu navegador.</p>
+  </header>
+
+  <main class="escenario">
+    <section class="tarjeta" aria-label="Cámara">
+      <div id="visor" class="visor" data-activo="false">
+        <p class="vacio"><span class="grande" aria-hidden="true">📷</span>Pulsa el botón para empezar a monitorear.</p>
+        <canvas id="canvas"></canvas>
+      </div>
+      <div class="controles">
+        <button id="btn-iniciar" type="button">Iniciar monitoreo</button>
+        <p id="aviso" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="tarjeta" aria-label="Estado de tu postura">
+      <div class="estado" aria-live="polite">
+        <span id="estado-icono" aria-hidden="true">🪑</span>
+        <h2 id="estado-titulo">Listo para empezar</h2>
+        <p id="estado-texto">Pulsa el botón y siéntate frente a la cámara.</p>
+      </div>
+
+      <div class="datos">
+        <div class="dato">
+          <span id="contadorAlertas" class="cifra">0</span>
+          <span class="nombre">Alertas de mala postura</span>
+        </div>
+        <div class="dato">
+          <span id="tiempoBien" class="cifra">00:00</span>
+          <span class="nombre">Tiempo con buena postura</span>
+        </div>
+      </div>
+
+      <div id="metricas"></div>
+    </section>
+  </main>
+
+  <!-- Librerías de TensorFlow.js y Teachable Machine Pose -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/pose@0.8/dist/teachablemachine-pose.min.js"></script>
+
+  <script>
+    // Acepta la carpeta con guion bajo o con guion medio
+    const CARPETAS_MODELO = ["./my_pose_model/", "./my-pose-model/"];
+
+    // Confianza mínima para anunciar una postura (0 a 1)
+    const UMBRAL = 0.8;
+    // Tamaño máximo interno de la cámara (se escala con CSS a cualquier pantalla)
+    const TAM_MAX = 400;
+    const CONFIANZA_ESQUELETO = 0.5;
+
+    const ESTADOS = {
+      espera:   { icono: "🪑", titulo: "Listo para empezar", texto: "Pulsa el botón y siéntate frente a la cámara." },
+      correcta: { icono: "😊", titulo: "¡Postura correcta!", texto: "Sigue así, tu espalda te lo agradece." },
+      mala:     { icono: "😬", titulo: "Endereza la espalda", texto: "Lleva los hombros hacia atrás y levanta la mirada." },
+      ausente:  { icono: "👀", titulo: "Buscándote…", texto: "Colócate frente a la cámara y quédate visible." },
+    };
+
+    const el = {
+      boton: document.getElementById("btn-iniciar"),
+      aviso: document.getElementById("aviso"),
+      visor: document.getElementById("visor"),
+      canvas: document.getElementById("canvas"),
+      icono: document.getElementById("estado-icono"),
+      titulo: document.getElementById("estado-titulo"),
+      texto: document.getElementById("estado-texto"),
+      metricas: document.getElementById("metricas"),
+      contador: document.getElementById("contadorAlertas"),
+      tiempo: document.getElementById("tiempoBien"),
+    };
+
+    let model, webcam, ctx, maxPredictions, filas = [];
+    let activo = false, idFrame = 0;
+    let alertas = 0, enMalaPostura = false;
+    let segundosBien = 0, ultimoInstante = 0;
+
+    function mostrarAviso(texto, tipo = "info") {
+      el.aviso.textContent = texto;
+      el.aviso.dataset.tipo = tipo;
+    }
+
+    function fijarEstado(clave) {
+      if (document.body.dataset.estado === clave) return;
+      const e = ESTADOS[clave];
+      document.body.dataset.estado = clave;
+      el.icono.textContent = e.icono;
+      el.titulo.textContent = e.titulo;
+      el.texto.textContent = e.texto;
+    }
+
+    function formatoTiempo(segundos) {
+      const m = Math.floor(segundos / 60);
+      const s = Math.floor(segundos % 60);
+      return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+
+    async function cargarModelo() {
+      let ultimoError;
+      for (const carpeta of CARPETAS_MODELO) {
+        try {
+          return await tmPose.load(carpeta + "model.json", carpeta + "metadata.json");
+        } catch (error) {
+          ultimoError = error;
+        }
+      }
+      throw ultimoError;
+    }
+
+    function crearFila(nombre) {
+      const fila = document.createElement("div");
+      fila.className = "clase";
+      fila.dataset.top = "false";
+
+      const titulo = document.createElement("span");
+      titulo.className = "nombre";
+      titulo.textContent = nombre;
+
+      const valor = document.createElement("span");
+      valor.className = "valor";
+      valor.textContent = "0%";
+
+      const pista = document.createElement("div");
+      pista.className = "pista";
+      pista.appendChild(document.createElement("span"));
+
+      fila.append(titulo, valor, pista);
+      el.metricas.appendChild(fila);
+      return { fila, valor, pista };
+    }
+
+    async function iniciar() {
+      if (location.protocol === "file:") {
+        mostrarAviso("Abre esta página con Live Server o un servidor local (http://localhost), no con doble clic.", "error");
+        return;
+      }
+      if (typeof tmPose === "undefined") {
+        mostrarAviso("No se cargaron las librerías. Revisa tu conexión a internet y recarga la página.", "error");
+        return;
+      }
+
+      el.boton.disabled = true;
+      mostrarAviso("Cargando el modelo…");
+
+      try {
+        // 1. Cargar el modelo de posturas
+        model = await cargarModelo();
+        maxPredictions = model.getTotalClasses();
+
+        // 2. Cámara: el tamaño sale del contenedor, así se adapta a cualquier pantalla
+        const lado = Math.min(Math.round(el.visor.clientWidth), TAM_MAX);
+        webcam = new tmPose.Webcam(lado, lado, true);
+        mostrarAviso("Permite el acceso a la cámara…");
+        await webcam.setup();
+        await webcam.play();
+
+        // 3. Canvas para dibujar el video y el esqueleto
+        el.canvas.width = lado;
+        el.canvas.height = lado;
+        ctx = el.canvas.getContext("2d");
+        el.visor.dataset.activo = "true";
+
+        el.metricas.innerHTML = "";
+        filas = [];
+        const nombres = model.getClassLabels();
+        for (let i = 0; i < maxPredictions; i++) filas.push(crearFila(nombres[i]));
+
+        activo = true;
+        ultimoInstante = performance.now();
+        el.boton.textContent = "Detener monitoreo";
+        el.boton.disabled = false;
+        mostrarAviso("Monitoreo activo");
+        idFrame = window.requestAnimationFrame(loop);
+      } catch (error) {
+        console.error(error);
+        el.boton.disabled = false;
+        mostrarAviso(
+          "No se pudo iniciar: " + (error && error.message ? error.message : error) +
+          ". Revisa que la carpeta del modelo esté junto a este archivo y que hayas permitido la cámara.",
+          "error"
+        );
+      }
+    }
+
+    function detener() {
+      activo = false;
+      window.cancelAnimationFrame(idFrame);
+      if (webcam) webcam.stop();
+      el.visor.dataset.activo = "false";
+      el.boton.textContent = "Iniciar monitoreo";
+      mostrarAviso("");
+      enMalaPostura = false;
+      fijarEstado("espera");
+    }
+
+    async function loop() {
+      if (!activo) return;
+      webcam.update();
+      await predecir();
+      idFrame = window.requestAnimationFrame(loop);
+    }
+
+    async function predecir() {
+      // Estimar puntos clave del cuerpo y clasificar la postura
+      const { pose, posenetOutput } = await model.estimatePose(webcam.canvas);
+      const predicciones = await model.predict(posenetOutput);
+
+      let mejor = 0;
+      predicciones.forEach((p, i) => {
+        if (p.probability > predicciones[mejor].probability) mejor = i;
+        const porcentaje = p.probability * 100;
+        filas[i].valor.textContent = `${porcentaje.toFixed(0)}%`;
+        filas[i].pista.style.setProperty("--valor", porcentaje.toFixed(1));
+      });
+      filas.forEach((f, i) => { f.fila.dataset.top = String(i === mejor); });
+
+      // Semáforo, contador de alertas y tiempo con buena postura
+      const ganadora = predicciones[mejor];
+      const nombre = ganadora.className.toLowerCase();
+      const seguro = ganadora.probability >= UMBRAL;
+      const ahora = performance.now();
+      const delta = (ahora - ultimoInstante) / 1000;
+      ultimoInstante = ahora;
+
+      if (seguro && nombre.includes("mala")) {
+        fijarEstado("mala");
+        if (!enMalaPostura) {
+          alertas++;
+          el.contador.textContent = String(alertas);
+          enMalaPostura = true;
+        }
+      } else if (seguro && nombre.includes("correcta")) {
+        fijarEstado("correcta");
+        enMalaPostura = false;
+        segundosBien += delta;
+        el.tiempo.textContent = formatoTiempo(segundosBien);
+      } else {
+        fijarEstado("ausente");
+        enMalaPostura = false;
+      }
+
+      dibujarEsqueleto(pose);
+    }
+
+    function dibujarEsqueleto(pose) {
+      if (!webcam.canvas) return;
+      ctx.drawImage(webcam.canvas, 0, 0);
+      if (pose) {
+        tmPose.drawKeypoints(pose.keypoints, CONFIANZA_ESQUELETO, ctx);
+        tmPose.drawSkeleton(pose.keypoints, CONFIANZA_ESQUELETO, ctx);
+      }
+    }
+
+    el.boton.addEventListener("click", () => (activo ? detener() : iniciar()));
+  </script>
+</body>
+</html>
+cd C:\
